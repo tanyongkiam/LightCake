@@ -74,10 +74,11 @@ let cc_T_tm = `T` and cc_F_tm = `F`;;
 let cc_is_unchanged (e:exn) = match e with Conseq_unchanged -> true | _ -> false;;
 
 (* HOL4 Lib.tryfind catches every exception but Interrupt *)
+(* Upstream: Sys.Break for Interrupt *)
 let rec cc_tryfind f l =
   match l with
     [] -> failwith "cc_tryfind"
-  | h::t -> (try f h with Sys.Break -> raise Sys.Break | _ -> cc_tryfind f t);;
+  | h::t -> (try f h with Interrupt -> raise Interrupt | _ -> cc_tryfind f t);;
 
 (* ------------------------------------------------------------------------- *)
 (* Generalisation and existential introduction in implications               *)

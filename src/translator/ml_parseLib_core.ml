@@ -234,7 +234,8 @@ and 'a clos_rec = {
   term: 'a dterm
 }
 and 'a fterm =
-    Const of 'a cst_rec
+    (* Upstream: Const and Abs, for Fconst and Dabs, as the kernel's terms have *)
+    Fconst of 'a cst_rec
   | Neutr
   | Clos of 'a clos_rec
 
@@ -243,7 +244,7 @@ and 'a dterm =
   | Fv
   | Cst of term * ('a * int option) ref
   | App of 'a dterm * 'a dterm list
-  | Abs of 'a dterm;;
+  | Dabs of 'a dterm;;
 
 let appl = function
   | App (a, l1), arg -> App (a, arg :: l1)
@@ -277,7 +278,7 @@ let inst_type_dterm = function
     let rec tyi_dt = function
       | Cst (c, dbsk) -> Cst (canon_tm (inst tysub c), dbsk)
       | App (h, l) -> App (tyi_dt h, map tyi_dt l)
-      | Abs v -> Abs (tyi_dt v)
+      | Dabs v -> Dabs (tyi_dt v)
       | v -> v in
     tyi_dt v;;
 
@@ -328,7 +329,7 @@ let key_of (Rw {cst = cst; lhs = lhs}) =
   (name, length lhs, cst);;
 
 let is_skip = function
-  | (_, Const {skip = Some n; args = args}) -> n <= List.length args
+  | (_, Fconst {skip = Some n; args = args}) -> n <= List.length args
   | _ -> false;;
 
 let partition_skip skip args =
@@ -377,7 +378,7 @@ let from_term (rws, env, t) =
     | dt, Ztop -> dt
     | dt, Zrator ((env, arg), c) -> down (env, arg, Zrand(dt, c))
     | dt, Zrand (dr, c) -> up (appl (dr, dt), c)
-    | dt, Zabs (_, c) -> up (Abs dt, c)
+    | dt, Zabs (_, c) -> up (Dabs dt, c)
   in
   down (env, t, Ztop);;
 
@@ -503,7 +504,7 @@ let rec match_list bds pats args =
 and match_solve bds pat arg =
   match (pat, arg) with
   | Pvar var, arg -> match_var bds var arg
-  | Papp (phead, pargs), (_, Const {head = head; args = args}) ->
+  | Papp (phead, pargs), (_, Fconst {head = head; args = args}) ->
     if length pargs = length args then
       match_list (match_const bds phead head) pargs args
     else
@@ -528,15 +529,16 @@ let try_rwn ibds lt =
 let comb_ct cst arg =
   match cst with
   | { head = head; args = args; rws = Need_arg tail; skip = skip } ->
-    Const { head = head; args = arg :: args; rws = tail; skip = skip }
+    Fconst { head = head; args = arg :: args; rws = tail; skip = skip }
   | { head = head; args = args; rws = End_db; skip = skip } ->
-    Const { head = head; args = arg :: args; rws = End_db; skip = skip }
-  | { rws = Try _ } ->
+    Fconst { head = head; args = arg :: args; rws = End_db; skip = skip }
+  (* Upstream: | { rws = Try _ } -> *)
+  | { head = _; rws = Try _ } ->
     raise (Dead_code "comb_ct: yet rules to try");;
 
 let mk_clos (env, t) =
   match t with
-  | Cst (hc, { contents = (db, b) }) -> Const {head = hc; args = []; rws = db; skip = b}
+  | Cst (hc, { contents = (db, b) }) -> Fconst {head = hc; args = []; rws = db; skip = b}
   | Bv i -> List.nth env i
   | Fv -> Neutr
   | _ -> Clos {env = env; term = t};;
@@ -600,7 +602,7 @@ let rec reduce_cst = function
         (true, (trans_thm th thm, ft))
     with _ ->
       reduce_cst (th, {head = head; args = args; rws = tail; skip = skip}))
-  | th, cst -> (false, (th, Const cst));;
+  | th, cst -> (false, (th, Fconst cst));;
 
 let auto_import_definitions = ref true;;
 
@@ -625,9 +627,9 @@ let rec cbv_wk = function
   | (th, Clos {env = env; term = App (a, args)}), stk ->
     let tha, stka = rev_itlist (push_in_stk (curry mk_clos env)) args (th, stk) in
     cbv_wk ((tha, mk_clos (env, a)), stka)
-  | (th, Clos {env = env; term = Abs body}), Zrator ((mka, (thb, cl)), s') ->
+  | (th, Clos {env = env; term = Dabs body}), Zrator ((mka, (thb, cl)), s') ->
     cbv_wk ((beta_thm (mka th thb), mk_clos (cl :: env, body)), s')
-  | (th, Const cargs), stk ->
+  | (th, Fconst cargs), stk ->
     let reduced, clos = reduce_cst (th, cargs) in
     if reduced then cbv_wk (clos, stk) else cbv_up (clos, stk)
   | clos, stk -> cbv_up (clos, stk)
@@ -636,19 +638,19 @@ and cbv_up = function
   | hcl, Zrator ((mka, clos), ctx) ->
     let new_state = clos, Zrand ((mka, false, hcl), ctx) in
     if is_skip hcl then cbv_up new_state else cbv_wk new_state
-  | (thb, v), Zrand ((mka, false, (th, Const cargs)), stk) ->
+  | (thb, v), Zrand ((mka, false, (th, Fconst cargs)), stk) ->
     cbv_wk ((mka th thb, comb_ct cargs (rhs_concl thb, v)), stk)
   | (thb, Neutr), Zrand ((mka, false, (th, Neutr)), stk) ->
     cbv_up ((mka th thb, Neutr), stk)
   | clos, stk -> clos, stk;;
 
 let rec strong = function
-  | (th, Clos {env = env; term = Abs t}), stk ->
+  | (th, Clos {env = env; term = Dabs t}), stk ->
     let thb, stk' = push_lam_in_stk (th, stk) in
     strong (cbv_wk ((thb, mk_clos (Neutr :: env, t)), stk'))
   | (_, Clos _), stk ->
     raise (Dead_code "strong")
-  | (th, Const {skip = skip; args = args}), stk ->
+  | (th, Fconst {skip = skip; args = args}), stk ->
     let argssk, argsrd = partition_skip skip args in
     let th', stk' = rev_itlist (push_skip_stk snd) argssk (th, stk) in
     let th'', stk'' = rev_itlist (push_in_stk snd) argsrd (th', stk') in
@@ -723,11 +725,11 @@ let mlp_head_name tm =
 (* Terms made by evaluation share subterms (the continuations of the PEG     *)
 (* interpreter much so): traversals visit each physical subterm once.        *)
 
-module Mlp_phys = Hashtbl.Make (struct
-  type t = term
-  let equal = (==)
-  let hash = Hashtbl.hash
-end);;
+(* Upstream: Hashtbl.Make with Hashtbl.hash *)
+module Mlp_phys = struct
+  include Keytab
+  let create n = Keytab.create (==) alist_tree_term_hash n
+end;;
 
 (* the set of constant names occurring in a term *)
 
@@ -1085,6 +1087,46 @@ let mlp_closure_compset ?(allowed=[]) ?(handled=[]) (roots:term list) =
     failwith ("mlp_closure_compset: no equations for " ^ String.concat ", " bad)
   else mlp_new_compset ths;;
 
+(* Upstream: mlp_parse_cs uses the equations as they are.                    *)
+(* Lambda lifting: every abstraction \w1 .. wn. t of the right side of an    *)
+(* equation, with free variables x1 .. xm, becomes c x1 .. xm for a new      *)
+(* constant c with the equation c x1 .. xm w1 .. wn = t.  Without binders    *)
+(* in the rules INST traverses no instantiated value.  Candle's kernel does *)
+(* the capture check (vfree_in) at every abstraction that INST passes, also *)
+(* where the body does not change, which is exponential for the shared      *)
+(* continuations of the PEG interpreter.                                    *)
+
+let mlp_lift_count = ref 0;;
+
+let mlp_lift_thm th =
+  let eqns = ref [] in
+  let rec lift tm =
+    if is_abs tm then
+      let vs,body = strip_abs tm in
+      let bth = itlist ABS vs (lift body) in
+      let tm' = rhs (concl bth) in
+      let fvs = frees tm' in
+      let d = list_mk_abs(fvs,tm') in
+      if not (subset (type_vars_in_term d) (tyvars (type_of d))) then bth else
+      let () = incr mlp_lift_count in
+      let name = "mlp_lifted_" ^ string_of_int !mlp_lift_count in
+      let cth = RIGHT_BETAS fvs
+                  (new_basic_definition (mk_eq(mk_var(name,type_of d),d))) in
+      eqns := RIGHT_BETAS vs cth :: !eqns;
+      TRANS bth (SYM cth)
+    else if is_comb tm then MK_COMB(lift (rator tm),lift (rand tm))
+    else REFL tm in
+  let clause th =
+    let th = SPEC_ALL th in
+    if is_eq (concl th) && can (find_term is_abs) (rhs (concl th))
+    then TRANS th (lift (rhs (concl th))) else th in
+  let rec clauses th =
+    let th = SPEC_ALL th in
+    if is_conj (concl th) then clauses (CONJUNCT1 th) @ clauses (CONJUNCT2 th)
+    else [clause th] in
+  let ths = clauses th in
+  ths @ rev !eqns;;
+
 (* evaluation with a time limit (seconds of CPU time; 0.0 for none): a     *)
 (* stopper fails when it is exceeded, so that a stuck evaluation ends       *)
 
@@ -1266,8 +1308,12 @@ let mlp_parser_overrides () =
 
 let mlp_parse_cs =
   let cs = mlp_with_overrides (mlp_parser_overrides ())
-    (fun () -> mlp_closure_compset ~handled:("get_token" :: mlp_char_preds)
-                 [`parse_prog (lexer_fun "")`]) in
+    (fun () ->
+       let ths,missing = mlp_closure ~handled:("get_token" :: mlp_char_preds)
+                           [`parse_prog (lexer_fun "")`] in
+       if missing <> [] then
+         failwith ("mlp_parse_cs: no equations for " ^ String.concat ", " missing)
+       else mlp_new_compset (flat (map mlp_lift_thm ths))) in
   List.iter (fun n -> Mlp_compute.add_conv (mk_const(n,[]),1,MLP_CHAR_PRED_CONV) cs)
     mlp_char_preds;
   Mlp_compute.add_conv (`get_token`,1,MLP_GET_TOKEN_CONV) cs;

@@ -146,9 +146,9 @@ let col_ctors_ind = cake_ind "col_ctors";;
 (* (HOL4: Cases_on o, PairCases_on ts, ...)                          *)
 
 let IL1AUX_SPLIT_TAC : tactic = fun (asl,w as g) ->
-  let vs = filter (fun v -> match dest_type(type_of v) with
-                              ("option",_) | ("prod",_) -> true | _ -> false
-                            | exception Failure _ -> false) (frees w) in
+  (* Upstream: match dest_type(type_of v) with .. | exception Failure _ -> false *)
+  let vs = filter (fun v -> match (try dest_type(type_of v) with Failure _ -> "",[]) with
+                              ("option",_) | ("prod",_) -> true | _ -> false) (frees w) in
   if vs = [] then failwith "IL1AUX_SPLIT_TAC" else CASES_ON (hd vs) g;;
 
 (* Specialised and default matrices.  spec_row c takes the rows that can    *)

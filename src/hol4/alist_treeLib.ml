@@ -89,24 +89,24 @@ let alist_tree_term_hash tm =
   let rec go d tm acc =
     if d = 0 then acc else
     match tm with
-      Var(s,_) -> Hashtbl.hash (acc,1,s)
-    | Const(s,_) -> Hashtbl.hash (acc,2,s)
+      Var(s,_) -> (31 * acc + 2 * String.hash s) mod 1073741789
+    | Const(s,_) -> (31 * acc + 2 * String.hash s + 1) mod 1073741789
     | Comb(f,x) -> go (d - 1) x (go (d - 1) f (acc + 3))
     | Abs(_,b) -> go (d - 1) b (acc + 5) in
   go 8 tm 0;;
 
-module Alist_tree_termtab = Hashtbl.Make (struct
-  type t = term
-  let equal s t = aconv s t
-  let hash = alist_tree_term_hash
-end);;
+(* Upstream: Hashtbl.Make, and Hashtbl.hash in alist_tree_term_hash *)
+module Alist_tree_termtab = struct
+  include Keytab
+  let create n = Keytab.create aconv alist_tree_term_hash n
+end;;
 
 type 'a alist_reprs =
   { alr_R_thm : thm;                (* |- irreflexive R /\ transitive R *)
     alr_conv : conv;                (* proves R x y (and x = x) as  = T  *)
     alr_dest : term -> 'a;          (* keys as OCaml values *)
     alr_cmp : 'a -> 'a -> int;      (* their order, consistent with R *)
-    alr_dict : thm Alist_tree_termtab.t };;
+    alr_dict : (term, thm) Alist_tree_termtab.t };;
 
 let alist_tree_mk_alist_reprs r_thm conv dest cmp =
   { alr_R_thm = r_thm; alr_conv = conv; alr_dest = dest; alr_cmp = cmp;

@@ -3272,21 +3272,10 @@ let kit_with_ignasm (tac:thm list -> tactic) (thl:thm list) : tactic = fun (asl,
   let (meta,gs,just) = tac thl' (kept,w) in
   (meta,map (fun (a,w') -> (a @ ignored,w')) gs,just);;
 
-(* a stack overflow of a simplification tactic on a goal with an assumption  *)
-(* F (or ~T), or with p and ~p, closes the goal by the contradiction (the    *)
-(* ag32 proofs met such overflows and closed contradictions first); other    *)
-(* overflows are raised again.                                               *)
-let kit_overflow_guard (tac:tactic) : tactic = fun (asl,w as g) ->
-  try tac g with Stack_overflow ->
-    let cs = map (concl o snd) asl in
-    let bad c = c = cake_false_tm || c = mk_neg cake_true_tm ||
-                (is_neg c && exists (aconv (dest_neg c)) cs) in
-    if not (exists bad cs) then raise Stack_overflow else
-    (kit_note "simplifier: stack overflow, contradictory assumptions";
-     (FIRST_ASSUM (fun th -> CONTR_TAC (REWRITE_RULE[] th)) ORELSE
-      FIRST_ASSUM (fun th -> if is_neg (concl th) then
-                               FIRST_ASSUM (fun th' -> CONTR_TAC (MP (NOT_ELIM th) th'))
-                             else NO_TAC)) g);;
+(* Upstream: when tac overflows the stack, a goal with an assumption F (or   *)
+(* ~T), or with p and ~p, is closed by the contradiction. A stack overflow   *)
+(* cannot be caught on Candle: it ends the program.                          *)
+let kit_overflow_guard (tac:tactic) : tactic = tac;;
 
 let SIMP thl = kit_overflow_guard (kit_with_abbrs (kit_with_ignasm SIMP) thl);;
 let FS thl = kit_overflow_guard (kit_with_abbrs (kit_with_ignasm FS) thl);;

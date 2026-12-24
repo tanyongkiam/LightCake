@@ -131,8 +131,8 @@ let tr_time name f x =
   Format.print_string line; Format.print_flush ();
   (match !tr_timing_file with
      None -> ()
-   | Some f -> let oc = open_out_gen [Open_append; Open_creat] 0o644 f in
-               output_string oc line; close_out oc);
+   | Some f -> (* Upstream: the line is appended to the file f *)
+               failwith "tr_time: Candle cannot append to a file");
   r;;
 
 (* MESON's progress output off (HOL4's proof tools print nothing) *)

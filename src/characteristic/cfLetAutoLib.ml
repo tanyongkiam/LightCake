@@ -59,9 +59,9 @@ type_invention_error := true;;
 (* HOL4 library functions with HOL4's behaviour                              *)
 (* ------------------------------------------------------------------------- *)
 
-(* HOL4 Portable.total: every exception but an interrupt *)
+(* HOL4 Portable.total: every exception but an interrupt (Upstream: Sys.Break) *)
 let CFT3AUX_total f x =
-  try Some (f x) with Sys.Break -> raise Sys.Break | _ -> None;;
+  try Some (f x) with Interrupt -> raise Interrupt | _ -> None;;
 
 (* HOL4 Portable.mapfilter: left to right *)
 let CFT3AUX_mapfilter f l =

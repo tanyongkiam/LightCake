@@ -177,9 +177,9 @@ let intro_multi_sing = prove
 (* the cases of the option arguments of the goal (HOL4: Cases_on loc ...) *)
 
 let IL1AUX_OPT_CASES_TAC : tactic = fun (asl,w as g) ->
-  let vs = filter (fun v -> match dest_type(type_of v) with
-                              "option",_ -> true | _ -> false
-                            | exception Failure _ -> false) (frees w) in
+  (* Upstream: match dest_type(type_of v) with .. | exception Failure _ -> false *)
+  let vs = filter (fun v -> match (try dest_type(type_of v) with Failure _ -> "",[]) with
+                              "option",_ -> true | _ -> false) (frees w) in
   EVERY (map (fun v -> CASES_ON v) vs) g;;
 
 let collect_args_idem = prove

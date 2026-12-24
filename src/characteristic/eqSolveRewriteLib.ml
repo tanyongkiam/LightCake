@@ -13,7 +13,7 @@
 (*   the two terms always have the same conjuncts (a permutation), except   *)
 (*   eq /\ T for a single conjunct, where both fail.                         *)
 (* - HOL4's handle _ (every exception) is a handler of every exception but  *)
-(*   Sys.Break (an interrupt still stops the tool).                         *)
+(*   Interrupt (an interrupt still stops the tool). Upstream: Sys.Break.    *)
 (* ========================================================================= *)
 
 needs "characteristic/cfHeapsBaseSyntax.ml";;
@@ -85,11 +85,11 @@ let ELIM_UNKWN_ONCE knwn_vars t =
       match eqs with
         eq::eqs' ->
           (try try_elim eq (List.rev_append eqs' clauses) with
-             Sys.Break -> raise Sys.Break
+             Interrupt -> raise Interrupt
            | _ -> try_all_elim eqs' (eq::clauses))
       | [] -> failwith "" in
     try_all_elim eq_clauses other_clauses
-  with Sys.Break -> raise Sys.Break
+  with Interrupt -> raise Interrupt
      | _ -> failwith "ELIM_UNKWN_ONCE";;
 
 (* [ELIM_UNKWN_CONV] *)
@@ -99,7 +99,7 @@ let rec ELIM_UNKWN_CONV knwn_vars t =
     (try
        let conv_t' = ELIM_UNKWN_CONV knwn_vars (snd (dest_eq (concl conv_t))) in
        TRANS conv_t conv_t'
-     with Sys.Break -> raise Sys.Break
+     with Interrupt -> raise Interrupt
         | _ -> conv_t)
-  with Sys.Break -> raise Sys.Break
+  with Interrupt -> raise Interrupt
      | _ -> REFL t;;

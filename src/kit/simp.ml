@@ -399,7 +399,9 @@ let K_THM = prove
 (* took some time to build are kept (the last cake_memo_keep of them).        *)
 (* ------------------------------------------------------------------------- *)
 
-let cake_memo_keep = 16 and cake_memo_min_time = 0.002;;
+(* Upstream: 16 and 0.002. Sys.time is constant on Candle, so every net is   *)
+(* kept, and more of them.                                                   *)
+let cake_memo_keep = 64 and cake_memo_min_time = 0.0;;
 
 let cake_same_thms l1 l2 =
   let rec go a b =
@@ -1587,21 +1589,27 @@ let cake_begin file =
 
 let cake_end () = cake_context := None;;
 
-(* Replaces HOL Light's needs (the same loading): it records the file being  *)
-(* loaded and its needs lines, for the file-scoped simpsets above            *)
+(* kit_file f, before needs f, records the file being loaded and its needs   *)
+(* lines, for the file-scoped simpsets above; kit_file_end () after the last *)
+(* one. Upstream: a function needs that does this and loads the file; needs  *)
+(* is not a function on Candle. make.ml lists every file after those that it *)
+(* needs, so a file loads no other.                                          *)
 
-let needs s =
+let kit_files_loaded = ref ([] : string list);;
+
+let kit_file_end () =
+  (match !cake_loading with
+     f :: _ -> kit_files_loaded := f :: !kit_files_loaded
+   | [] -> ());
+  cake_loading := [];;
+
+let kit_file s =
+  kit_file_end ();
   let s' = file_on_path (!load_path) s in
-  let fileid = (Filename.basename s',Digest.file s') in
-  if List.mem fileid (!loaded_files) then needs s else
-  begin
-    cake_file_deps := (s',read_needs_lines s') ::
-                      filter (fun (g,_) -> g <> s') (!cake_file_deps);
-    kit_deps_changed ();
-    cake_loading := s' :: !cake_loading;
-    (try needs s with e -> (cake_loading := tl (!cake_loading); raise e));
-    cake_loading := tl (!cake_loading)
-  end;;
+  cake_file_deps := (s',read_needs_lines s') ::
+                    filter (fun (g,_) -> g <> s') (!cake_file_deps);
+  kit_deps_changed ();
+  cake_loading := [s'];;
 
 (* the case theorems of every datatype known so far, and those of each new
    datatype as it is made *)

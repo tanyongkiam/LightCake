@@ -1,3 +1,5 @@
+**Disclaimer:** This is a fork of [LightCake](https://github.com/hol-light-family/LightCake) with small edits for loading it on [Candle](https://github.com/CakeML/candle). These edits are rebased directly onto upstream and force-pushed, so please do not rely on the commit history.
+
 # LightCake: CakeML in HOL Light
 
 LightCake is a HOL Light port of [CakeML](https://cakeml.org), the verified implementation of

@@ -1316,7 +1316,7 @@ let kit_term_digest (tm:term) : string =
     | Const(n,ty) -> add "C("; add n; add ":"; tyser ty; add ")"
     | Comb(f,x) -> add "A("; go env f; add " "; go env x; add ")"
     | Abs(v,b) -> add "L("; tyser (type_of v); add "."; go (v::env) b; add ")" in
-  go [] tm; Digest.string (Buffer.contents buf);;
+  go [] tm; Buffer.contents buf;;  (* Upstream: its Digest.string *)
 
 (* ------------------------------------------------------------------------- *)
 (* Overlapping clauses with literal patterns (numerals other than 0, T, F,   *)
